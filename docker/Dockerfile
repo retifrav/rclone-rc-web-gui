@@ -1,6 +1,6 @@
 # could have used https://rclone.org/install/#docker as the base image
 # (and probably should)
-FROM alpine:3.24
+FROM alpine:3.25
 
 # `amd64`, `arm64`, etc - is set by `buildx`, which means that the image requires
 # BuildKit, which is default for `docker build` since Docker v23, but it can be
@@ -10,7 +10,7 @@ ARG TARGETARCH
 # if we ever need `linux-arm-v7`, `linux-arm-v6` and so on
 #ARG TARGETVARIANT
 
-ARG RCLONE_VERSION_VALUE="v1.76.0"
+ARG RCLONE_VERSION_VALUE="v1.76.1"
 
 # these arguments are only for the OCI annotations. They have no default values,
 # because web UI version lives in `src/main.ts`, and so a default value here would

@@ -31,6 +31,17 @@ With a checksum-verified v1.76.0 binary in the scratchpad, the container itself 
 
 Read off the v1.76.0 source rather than measured: **directory operations are now counted as checks** (`f998f5bb99`). Making, removing and updating directories show under `checking` and add to `checks` while they run, but are created with `NewCheckingTransferNoHistory` (`7fe402585e`) and so **never appear in `/core/transferred`**, which leaves the completed table, its row count and the per-job budget behind the trimmed-list hint untouched. The GUI reads `checking` nowhere and `checks` only for check jobs, which make no directories.
 
+## Checked against v1.76.1 on 2026-12-10
+
+With a checksum-verified v1.76.1 binary in the scratchpad, the container itself still being on v1.76.0. Its `rc/list` is identical to v1.76.0's, so all 20 endpoints are there. The release is mostly security fixes, and four rc commits matter here, read off their diffs and then measured:
+
+- **Browser POSTs from another origin are refused** (`fda0e4d11b`, Go's `http.CrossOriginProtection`) unless their `Content-Type` is `application/json` or the origin is trusted through `--rc-allow-origin` (`*` turns the check off). It runs before auth and answers a JSON `403` (`refusing request: cross-origin request detected…`). This is what made every request JSON, see the request layer section of `CLAUDE.md` and the deployment matrix in `.claude/notes/request-layer.md`.
+- **`Host` names are checked on loopback** (`2fd4c3c093`), but only when the rc has no auth at all: a plain-HTTP request arriving on a loopback address gets a `text/plain` `403 Forbidden: Host header not allowed - see --rc-allow-host` unless the `Host` is an IP, `localhost` or `*.localhost`, or is allowed with `--rc-allow-host`. Measured with `curl`: `Host: myserver` refused under `--rc-no-auth`, passed with `--rc-allow-host myserver`, and passed with auth. Every documented no-auth setup uses `127.0.0.1` and the Docker image always has auth, so nothing here is affected.
+- **`_config` and `_filter` are ignored on an rc with neither auth nor `--rc-no-auth`** (`28e9e6df4c`). The GUI cannot work there anyway, as only 3 of its 20 endpoints (`core/stats`, `core/transferred`, `core/version`) are `NoAuth` in `rc/list`.
+- **Per-call options no longer change the global ones** (`a5ad21e452`), but the bug was confined to slices, maps and pointers in the options struct, which JSON unmarshalling reused. The `_config` fields the GUI sends (`Transfers`, `SizeOnly`, `IgnoreTimes`, `MaxDepth`) are scalars and were never affected.
+
+Two smaller ones: `core/stats` now sends `lastError` only when there is an error object to send, which `rcStats.lastError?` already allows, and `--rc-web-gui-no-open-browser` is still ignored (the same `ERROR : Failed to open Web GUI in browser` with and without it, `PATH` hidden from rclone as in the image).
+
 ## Fields rclone sends that no `rc*` type mentions
 
 Purely additive, so the structural reads are unaffected: `core/version` adds `osArch`/`osKernel`/`osVersion`, `core/stats` adds `listed`, four `serverSide*` counters (`serverSideCopies`, `serverSideCopyBytes`, `serverSideMoves`, `serverSideMoveBytes`) and, since v1.76.0, `updatedDirs`, and async submissions return `executeId` next to `jobid`.

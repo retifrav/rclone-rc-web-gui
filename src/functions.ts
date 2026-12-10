@@ -274,9 +274,17 @@ export function requestRcloneWithError<T>(query: string, params: rcRequest | nul
             );
         }
 
+        // every request is sent as JSON, including the ones without parameters (as an empty object),
+        // because since version 1.76.1 rclone refuses a browser POST of any other content type unless
+        // it can tell that the request came from the same origin, and it cannot do that over plain HTTP
+        // behind a reverse proxy which rewrites the `Host` (browsers send `Sec-Fetch-Site` only
+        // to HTTPS and loopback addresses), unless `--rc-allow-origin` is exactly the browser's origin.
+        // JSON requests are let through, as a browser won't send those to a different origin
+        // without a CORS preflight
+        xhr.setRequestHeader("Content-Type", "application/json");
         // console.group("Command:", query);
         // console.debug("URL:", url);
-        if (params === null) { xhr.send(); }
+        if (params === null) { xhr.send("{}"); }
         else
         {
             if (asyncOperations.includes(query))
@@ -284,7 +292,6 @@ export function requestRcloneWithError<T>(query: string, params: rcRequest | nul
                 params["_async"] = true;
             }
             // console.debug("Parameters: ", params);
-            xhr.setRequestHeader("Content-Type", "application/json");
             xhr.send(JSON.stringify(params));
         }
         // console.groupEnd();
