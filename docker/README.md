@@ -11,6 +11,7 @@ How to build an image and run a container from it.
         - [Signing the image](#signing-the-image)
 - [Running a container](#running-a-container)
     - [Generic host with Docker](#generic-host-with-docker)
+        - [Basic Compose example](#basic-compose-example)
     - [Synology DSM with Container Manager](#synology-dsm-with-container-manager)
 - [Breaking changes](#breaking-changes)
     - [2026.9.13](#2026913)
@@ -142,13 +143,13 @@ $ cosign verify --key ../cosign.pub "decovar/$IMAGE_NAME@$IMAGE_DIGEST" | jq
 First create the folders for rclone config, data and web UI settings - those are your persistent data (*what will survive between container restarts*):
 
 ``` sh
-$ mkdir -p /path/to/dckr/{data,config,settings}
+$ mkdir -p /path/to/dckr/{config,data,settings}
 ```
 
 The container works with those folders as user `rclone` with UID `1000`, so they have to be owned by that UID:
 
 ``` sh
-$ chown -R 1000:1000 /path/to/dckr/{data,config,settings}
+$ chown -R 1000:1000 /path/to/dckr/{config,data,settings}
 ```
 
 If you can't or don't want to change those folders ownership, then run the container as whoever owns them instead. So, for example, if the owner is `1027:100`, then you'd go with either of the following:
@@ -194,6 +195,51 @@ If you are going to add SFTP remotes with SSH keys based authentication, then yo
 
 You can take a look at a set of example values [below](#synology-dsm-with-container-manager).
 
+#### Basic Compose example
+
+...Or here's also a basic Compose example for running on <http://localhost:5572/>, assuming that your UID:GID is `1000:1000`:
+
+``` sh
+$ id
+uid=1000(vasya) gid=1000(vasya)
+
+$ mkdir -p /path/to/where/you/keep/containers/data/rclone-rc-web-gui/{config,data,settings}
+
+$ micro /path/to/where/you/keep/containers/data/rclone-rc-web-gui/.env
+```
+``` sh
+RCLONE_PASS='s0m3pa55w0rd'
+```
+``` sh
+$ micro /path/to/where/you/keep/containers/data/rclone-rc-web-gui/compose.yaml
+```
+``` yml
+name: rclone-rc-web-gui
+
+services:
+  rclone-rc-web-gui:
+    image: decovar/rclone-rc-web-gui:rclone_1.76.1-gui_2026.12.10
+    container_name: rclone-rc-web-gui
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Amsterdam
+      RCLONE_USER: rclone
+      RCLONE_PASS: ${RCLONE_PASS:?set RCLONE_PASS in .env}
+    volumes:
+      - /path/to/where/you/keep/containers/data/rclone-rc-web-gui/config:/config
+      - /path/to/where/you/keep/containers/data/rclone-rc-web-gui/data:/data
+      - /path/to/where/you/keep/containers/data/rclone-rc-web-gui/settings:/var/www/rclone-rc-web-gui/js/settings
+    ports:
+      - "127.0.0.1:5572:5572"
+```
+
+And then:
+
+``` sh
+$ sudo docker compose -f /path/to/where/you/keep/containers/data/rclone-rc-web-gui/compose.yaml up -d
+$ sudo docker compose -p rclone-rc-web-gui logs
+```
+
 ### Synology DSM with Container Manager
 
 Here's also an example of using this image to run a container in Synology DSM [Container Manager](https://synology.com/en-global/dsm/feature/docker).
@@ -218,7 +264,7 @@ networks:
 
 services:
   server:
-    image: decovar/rclone-rc-web-gui:rclone_1.75.2-gui_2026.10.10
+    image: decovar/rclone-rc-web-gui:rclone_1.76.1-gui_2026.12.10
     container_name: rclone-rc-web-gui
     restart: unless-stopped
     user: "YOUR-DOCKER-USER-UID:YOUR-DOCKERS-GROUP-GID"
@@ -233,7 +279,7 @@ services:
       # username for Basic authentication
       - RCLONE_USER=rclone
       # password for Basic authentication
-      - RCLONE_PASS=s0m3pa55w0rd
+      - RCLONE_PASS=${RCLONE_PASS:?set RCLONE_PASS in .env}
       # since we have specified `user`, this is required now for rclone to find `.ssh`
       - HOME=/home/rclone
     networks:
@@ -241,11 +287,11 @@ services:
         # static IP address (for Synology DSM's Reverse Proxy to be able to reach the container)
         ipv4_address: 172.18.0.11
     volumes:
-      # default local remote path, which doesn't even have to be mapped, if you don't intend to use it
-      - /volume1/docker/rclone-rc-web-gui/data:/data
       # if the user config with remotes is not in that folder already,
       # container will create it on the first ever start
       - /volume1/docker/rclone-rc-web-gui/config:/config
+      # default local remote path, which doesn't even have to be mapped, if you don't intend to use it
+      - /volume1/docker/rclone-rc-web-gui/data:/data
       # although web UI settings are stored in just one file, it is its entire parent folder that has
       # to be mapped, which is why that file lives in a subfolder of its own. Mapping the file itself
       # can not work: there is nothing to map on the first ever start, as it's the container who creates
